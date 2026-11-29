@@ -22,6 +22,51 @@ let outputText = "";                   // everything shown in the Screen Output
 
 const MAX_STEPS = 5000;                // safety limit for endless loops
 const NUMBER_PATTERN = /^[+-]?\d{1,4}$/; // a sign (optional) + 1 to 4 digits
+// The dictionary: instruction word -> operation code
+const OPCODES = {
+  READ: 10,      WRITE: 11,
+  LOAD: 20,      STORE: 21,
+  ADD: 30,       SUBTRACT: 31,
+  DIVIDE: 32,    MULTIPLY: 33,
+  BRANCH: 40,    BRANCHNEG: 41,
+  BRANCHZERO: 42, HALT: 43
+};
+
+// Translate ONE line of text into a number.
+// Returns { value: 1007 } if it worked, or { error: "..." } if not.
+function translateLine(text) {
+
+  // Case 1: already machine code, like +1007 or 5
+  if (NUMBER_PATTERN.test(text)) {
+    return { value: parseInt(text, 10) };
+  }
+
+  // Case 2: assembly, like "READ 07". Split into words.
+  const parts = text.split(/\s+/);
+  const word = parts[0].toUpperCase();      // "read" becomes "READ"
+
+  if (!(word in OPCODES)) {
+    return { error: '"' + parts[0] + '" is not an instruction word.' };
+  }
+
+  // HALT does not need a box number, so default to 0
+  let operandText = parts[1];
+  if (operandText === undefined) {
+    if (word === "HALT") operandText = "0";
+    else return { error: word + " needs a box number, like " + word + " 07." };
+  }
+
+  if (parts.length > 2) {
+    return { error: "Too many things on this line. Use one word and one number." };
+  }
+
+  if (!/^\d{1,2}$/.test(operandText)) {
+    return { error: '"' + operandText + '" is not a valid box number (use 00 to 99).' };
+  }
+
+  // READ (10) and box 07 becomes 10 * 100 + 7 = 1007
+  return { value: OPCODES[word] * 100 + parseInt(operandText, 10) };
+}
 
 const cells = [];                      // will hold the 100 memory box elements
 
@@ -113,11 +158,12 @@ function loadProgram() {
     if (address > 99) {
       return fail("Your program is longer than 100 lines.");
     }
-    if (!NUMBER_PATTERN.test(line)) {
-      return fail("Line " + (i + 1) + ': "' + line + '" is not a valid 4-digit instruction.');
+        const result = translateLine(line);
+    if (result.error) {
+      return fail("Line " + (i + 1) + ": " + result.error);
     }
 
-    memory[address] = parseInt(line, 10);
+    memory[address] = result.value;
     address++;
   }
 
