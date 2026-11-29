@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simpletron Classroom</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header>
+    <h1>Simpletron Classroom</h1>
+    <p>A tiny pretend computer that shows how real computers think.</p>
+  </header>
+
+  <main>
+
+    <!-- 1. PROGRAM EDITOR -->
+    <section class="panel">
+      <h2>1. Your Program</h2>
+      <textarea id="program" rows="12" spellcheck="false">READ 07
+READ 08
+LOAD 07
+ADD 08
+STORE 09
+WRITE 09
+HALT</textarea>
+      <div class="buttons">
+        <button id="btn-run">Run</button>
+        <button id="btn-step">Step</button>
+        <button id="btn-back">Step Back</button>
+        <button id="btn-reset">Reset</button>
+      </div>
+    </section>
+
+    <!-- 2. REGISTERS -->
+    <section class="panel">
+      <h2>2. The Processor</h2>
+      <div class="register">
+        <span class="label">Accumulator</span>
+        <span class="value" id="acc">+0000</span>
+      </div>
+      <div class="register">
+        <span class="label">Instruction Counter</span>
+        <span class="value" id="counter">00</span>
+      </div>
+      <div class="register">
+        <span class="label">Instruction Register</span>
+        <span class="value" id="instr">+0000</span>
+      </div>
+    </section>
+
+    <!-- 3. EXPLAINER -->
+    <section class="panel">
+      <h2>3. What Just Happened?</h2>
+      <p id="explainer">Press Step to run the first instruction.</p>
+    </section>
+
+    <!-- 4. OUTPUT -->
+    <section class="panel">
+      <h2>4. Screen Output</h2>
+      <pre id="output">Waiting for the program to run...</pre>
+    </section>
+
+    <!-- 5. MEMORY -->
+    <section class="panel wide">
+      <h2>5. Memory (100 boxes)</h2>
+      <div id="memory"></div>
+    </section>
+
+  </main>
+
+  <footer>Made for learning. Built with HTML, CSS, and JavaScript.</footer>
+
+  <script src="script.js"></script>
+</body>
+</html>

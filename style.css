@@ -1,0 +1,170 @@
+/* ---------- COLORS (change these to restyle everything) ---------- */
+:root {
+  --board: #1f3b2d;
+  --panel: #2a4d3b;
+  --chalk: #f5f5ee;
+  --yellow: #ffd95a;
+  --blue: #7ec8e3;
+  --line: #4d7a63;
+}
+
+/* ---------- BASIC PAGE ---------- */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--board);
+  color: var(--chalk);
+  font-family: "Comic Sans MS", "Segoe UI", sans-serif;
+  line-height: 1.5;
+}
+
+header {
+  text-align: center;
+  padding: 24px 16px 8px;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 2.2rem;
+  color: var(--yellow);
+}
+
+footer {
+  text-align: center;
+  padding: 20px;
+  opacity: 0.7;
+}
+
+/* ---------- LAYOUT ---------- */
+main {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+  padding: 16px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.wide {
+  grid-column: 1 / -1;
+}
+
+/* ---------- PANELS ---------- */
+.panel {
+  background: var(--panel);
+  border: 2px dashed var(--line);
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.panel h2 {
+  margin-top: 0;
+  color: var(--blue);
+  font-size: 1.2rem;
+}
+
+/* ---------- EDITOR AND BUTTONS ---------- */
+textarea {
+  width: 100%;
+  background: #14281e;
+  color: var(--chalk);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 1rem;
+  resize: vertical;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+button {
+  background: var(--yellow);
+  color: #222;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-weight: bold;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+button:hover {
+  transform: translateY(-2px);
+}
+
+/* ---------- REGISTERS ---------- */
+.register {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #14281e;
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.register .value {
+  font-family: "Consolas", monospace;
+  font-size: 1.3rem;
+  color: var(--yellow);
+}
+
+/* ---------- OUTPUT ---------- */
+pre {
+  background: #14281e;
+  border-radius: 8px;
+  padding: 10px;
+  min-height: 80px;
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+/* ---------- MEMORY GRID ---------- */
+#memory {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 6px;
+}
+
+.cell {
+  background: #14281e;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px;
+  text-align: center;
+  font-family: "Consolas", monospace;
+  font-size: 0.8rem;
+}
+
+.cell .addr {
+  display: block;
+  color: var(--blue);
+  font-size: 0.7rem;
+}
+
+.cell .val {
+  display: block;
+  color: var(--chalk);
+}
+
+/* Used later to make the current cell glow */
+.cell.active {
+  background: var(--yellow);
+  color: #222;
+}
+
+/* ---------- PHONE FRIENDLY ---------- */
+@media (max-width: 600px) {
+  #memory {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}
