@@ -1,55 +1,290 @@
 // =====================================================
 // 1. FIND THINGS ON THE PAGE
 // =====================================================
-const memoryDiv    = document.getElementById("memory");
-const programBox   = document.getElementById("program");
-const accEl        = document.getElementById("acc");
-const counterEl    = document.getElementById("counter");
-const instrEl      = document.getElementById("instr");
-const explainerEl  = document.getElementById("explainer");
-const outputEl     = document.getElementById("output");
+const $ = (id) => document.getElementById(id);   // a short nickname for getElementById
+
+const memoryDiv   = $("memory");
+const programBox  = $("program");
+const accEl       = $("acc");
+const counterEl   = $("counter");
+const instrEl     = $("instr");
+const opcodeEl    = $("opcode");
+const operandEl   = $("operand");
+const stepsEl     = $("steps");
+const explainerEl = $("explainer");
+const outputEl    = $("output");
+const runBtn      = $("btn-run");
+const speedEl     = $("speed");
+const soundBox    = $("opt-sound");
+const animBox     = $("opt-anim");
+const themeBtn    = $("btn-theme");
+const listEl      = $("program-list");
+const watchInput  = $("watch-addr");
+const watchChain  = $("watch-chain");
+const watchBars   = $("watch-bars");
 
 // =====================================================
 // 2. THE COMPUTER'S PARTS (its "state")
 // =====================================================
-let memory = new Array(100).fill(0);   // 100 boxes, all start at 0
-let accumulator = 0;                   // the calculator screen
-let counter = 0;                       // which instruction is next
-let instrRegister = 0;                 // the instruction running now
-let loaded = false;                    // did we copy the program into memory yet?
-let halted = false;                    // has the program stopped?
-let outputText = "";                   // everything shown in the Screen Output
+let memory = new Array(100).fill(0);
+let accumulator = 0;
+let counter = 0;
+let instrRegister = 0;
+let loaded = false;
+let halted = false;
+let outputText = "";
+let stepCount = 0;
 
-const MAX_STEPS = 5000;                // safety limit for endless loops
-const NUMBER_PATTERN = /^[+-]?\d{1,4}$/; // a sign (optional) + 1 to 4 digits
-// The dictionary: instruction word -> operation code
+let undoStack = [];            // saved snapshots, for Step Back
+let breakpoints = new Set();   // memory boxes where Run should pause
+let watchAddr = 9;             // which box the Memory Watch follows
+let watchLog = [0];            // every value that box has had
+
+let running = false;           // is Run going right now?
+let runToken = 0;              // lets us cancel an old Run loop
+let animMs = 500;              // how long animations take
+
+const MAX_STEPS = 5000;
+const NUMBER_PATTERN = /^[+-]?\d{1,4}$/;
+const cells = [];
+
 const OPCODES = {
-  READ: 10,      WRITE: 11,
-  LOAD: 20,      STORE: 21,
-  ADD: 30,       SUBTRACT: 31,
-  DIVIDE: 32,    MULTIPLY: 33,
-  BRANCH: 40,    BRANCHNEG: 41,
+  READ: 10,       WRITE: 11,
+  LOAD: 20,       STORE: 21,
+  ADD: 30,        SUBTRACT: 31,
+  DIVIDE: 32,     MULTIPLY: 33,
+  BRANCH: 40,     BRANCHNEG: 41,
   BRANCHZERO: 42, HALT: 43
 };
 
-// Translate ONE line of text into a number.
-// Returns { value: 1007 } if it worked, or { error: "..." } if not.
-function translateLine(text) {
+// Reverse dictionary: 10 -> "READ"
+const NAMES = {};
+for (const word in OPCODES) {
+  NAMES[OPCODES[word]] = word;
+}
 
-  // Case 1: already machine code, like +1007 or 5
+// =====================================================
+// 3. EXAMPLE PROGRAMS
+// =====================================================
+const SAMPLES = {
+  "Add two numbers": `READ 07      ; assembly words
+READ 08
++2007         ; machine code
++3008
+STORE 09
+WRITE 09
+HALT`,
+
+  "Largest of two numbers": `READ 10
+READ 11
+LOAD 10
+SUBTRACT 11   ; a - b
+BRANCHNEG 07  ; if negative, b is bigger
+WRITE 10
+HALT
+WRITE 11
+HALT`,
+
+  "Count from 1 to 10": `LOAD 07       ; get the counter
+ADD 08        ; add 1
+STORE 07
+WRITE 07
+SUBTRACT 09   ; counter - 10
+BRANCHNEG 00  ; not at 10 yet? go back
+HALT
++0000         ; box 07: the counter
++0001         ; box 08: the number one
++0010         ; box 09: the limit`,
+
+  "Divide two numbers (try 0)": `READ 07
+READ 08
+LOAD 07
+DIVIDE 08
+STORE 09
+WRITE 09
+HALT`
+};
+
+// =====================================================
+// 4. SMALL HELPERS
+// =====================================================
+function formatWord(n) {
+  const sign = n < 0 ? "-" : "+";
+  return sign + String(Math.abs(n)).padStart(4, "0");
+}
+
+function formatAddr(n) {
+  return String(n).padStart(2, "0");
+}
+
+function fitsInWord(n) {
+  return n >= -9999 && n <= 9999;
+}
+
+// Wait for some milliseconds (used by Run to slow down)
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// =====================================================
+// 5. SOUND
+// =====================================================
+let audioCtx = null;
+
+function beep(freq, seconds = 0.07, type = "square") {
+  if (!soundBox.checked) return;
+  try {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.value = 0.05;            // keep it quiet
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + seconds);
+  } catch (e) {
+    // If sound fails, just stay silent
+  }
+}
+
+// =====================================================
+// 6. THEME (dark / light)
+// =====================================================
+function applyTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  themeBtn.textContent = theme === "light" ? "Switch to chalkboard mode" : "Switch to paper mode";
+  try { localStorage.setItem("simpletron-theme", theme); } catch (e) {}
+}
+
+function initTheme() {
+  let theme = "dark";
+  try { theme = localStorage.getItem("simpletron-theme") || "dark"; } catch (e) {}
+  applyTheme(theme);
+}
+
+// =====================================================
+// 7. ANIMATIONS
+// =====================================================
+function flash(el) {
+  el.classList.remove("flash");
+  void el.offsetWidth;                 // forces the browser to restart the animation
+  el.classList.add("flash");
+}
+
+// A little number chip flies from one element to another
+function flyChip(fromEl, toEl, text) {
+  if (animMs < 30) return;
+  const a = fromEl.getBoundingClientRect();
+  const b = toEl.getBoundingClientRect();
+  const chip = document.createElement("div");
+  chip.className = "chip";
+  chip.textContent = text;
+  document.body.appendChild(chip);
+
+  const move = chip.animate(
+    [
+      { transform: `translate(${a.left}px, ${a.top}px) scale(1)`,   opacity: 1 },
+      { transform: `translate(${b.left}px, ${b.top}px) scale(1.2)`, opacity: 0.9 }
+    ],
+    { duration: animMs, easing: "ease-in-out" }
+  );
+  move.onfinish = () => chip.remove();
+}
+
+function playAnim(anim) {
+  if (!anim || !animBox.checked) return;
+  if (anim.from) flyChip(anim.from, anim.to, anim.text);
+  setTimeout(() => flash(anim.to), anim.from ? animMs : 0);
+}
+
+// =====================================================
+// 8. BUILD THE MEMORY GRID
+// =====================================================
+function buildMemoryGrid() {
+  for (let i = 0; i < 100; i++) {
+    const cell = document.createElement("div");
+    cell.className = "cell";
+    cell.title = "Click to set a breakpoint";
+    cell.innerHTML = `<span class="addr">${formatAddr(i)}</span>
+                      <span class="val">+0000</span>`;
+
+    // Clicking a box adds or removes a breakpoint
+    cell.addEventListener("click", () => {
+      if (breakpoints.has(i)) breakpoints.delete(i);
+      else breakpoints.add(i);
+      updateScreen();
+    });
+
+    memoryDiv.appendChild(cell);
+    cells.push(cell);
+  }
+}
+
+// =====================================================
+// 9. REDRAW THE SCREEN
+// =====================================================
+function renderWatch() {
+  watchChain.textContent = "Box " + formatAddr(watchAddr) + ":  " +
+                           watchLog.map(formatWord).join("  →  ");
+  watchBars.innerHTML = "";
+  for (const v of watchLog.slice(-20)) {
+    const bar = document.createElement("div");
+    bar.className = "bar" + (v < 0 ? " neg" : "");
+    bar.style.height = (6 + (Math.log10(Math.abs(v) + 1) / 4) * 50) + "px";
+    bar.title = formatWord(v);
+    watchBars.appendChild(bar);
+  }
+}
+
+function updateScreen() {
+  accEl.textContent     = formatWord(accumulator);
+  counterEl.textContent = formatAddr(counter);
+  instrEl.textContent   = formatWord(instrRegister);
+  opcodeEl.textContent  = formatAddr(Math.floor(Math.abs(instrRegister) / 100));
+  operandEl.textContent = formatAddr(Math.abs(instrRegister) % 100);
+  stepsEl.textContent   = stepCount;
+
+  for (let i = 0; i < 100; i++) {
+    cells[i].querySelector(".val").textContent = formatWord(memory[i]);
+    cells[i].classList.toggle("active", loaded && !halted && i === counter);
+    cells[i].classList.toggle("bp", breakpoints.has(i));
+    cells[i].classList.toggle("watched", i === watchAddr);
+  }
+
+  outputEl.textContent = outputText || "Waiting for the program to run...";
+  renderWatch();
+}
+
+// =====================================================
+// 10. ERRORS (with a helpful tip)
+// =====================================================
+function fail(message, hint = "") {
+  halted = true;
+  explainerEl.classList.add("error");
+  explainerEl.textContent = "Error: " + message + (hint ? "  Tip: " + hint : "");
+  outputText += "*** " + message + " ***\n";
+  beep(110, 0.35, "sawtooth");
+  updateScreen();
+  return false;
+}
+
+// =====================================================
+// 11. THE TRANSLATOR (words or numbers -> numbers)
+// =====================================================
+function translateLine(text) {
   if (NUMBER_PATTERN.test(text)) {
     return { value: parseInt(text, 10) };
   }
 
-  // Case 2: assembly, like "READ 07". Split into words.
   const parts = text.split(/\s+/);
-  const word = parts[0].toUpperCase();      // "read" becomes "READ"
+  const word = parts[0].toUpperCase();
 
   if (!(word in OPCODES)) {
     return { error: '"' + parts[0] + '" is not an instruction word.' };
   }
 
-  // HALT does not need a box number, so default to 0
   let operandText = parts[1];
   if (operandText === undefined) {
     if (word === "HALT") operandText = "0";
@@ -64,80 +299,11 @@ function translateLine(text) {
     return { error: '"' + operandText + '" is not a valid box number (use 00 to 99).' };
   }
 
-  // READ (10) and box 07 becomes 10 * 100 + 7 = 1007
   return { value: OPCODES[word] * 100 + parseInt(operandText, 10) };
 }
 
-const cells = [];                      // will hold the 100 memory box elements
-
 // =====================================================
-// 3. SMALL HELPER FUNCTIONS
-// =====================================================
-
-// 8 becomes "+0008", -5 becomes "-0005"
-function formatWord(n) {
-  const sign = n < 0 ? "-" : "+";
-  return sign + String(Math.abs(n)).padStart(4, "0");
-}
-
-// 7 becomes "07"
-function formatAddr(n) {
-  return String(n).padStart(2, "0");
-}
-
-// A Simpletron number must stay between -9999 and +9999
-function fitsInWord(n) {
-  return n >= -9999 && n <= 9999;
-}
-
-// =====================================================
-// 4. BUILD THE MEMORY GRID (the 100 boxes)
-// =====================================================
-function buildMemoryGrid() {
-  for (let i = 0; i < 100; i++) {
-    const cell = document.createElement("div");
-    cell.className = "cell";
-    cell.innerHTML = `<span class="addr">${formatAddr(i)}</span>
-                      <span class="val">+0000</span>`;
-    memoryDiv.appendChild(cell);
-    cells.push(cell);                  // remember it so we can update it later
-  }
-}
-
-// =====================================================
-// 5. REDRAW THE SCREEN FROM THE CURRENT STATE
-// =====================================================
-function updateScreen() {
-  accEl.textContent     = formatWord(accumulator);
-  counterEl.textContent = formatAddr(counter);
-  instrEl.textContent   = formatWord(instrRegister);
-
-  for (let i = 0; i < 100; i++) {
-    cells[i].querySelector(".val").textContent = formatWord(memory[i]);
-    cells[i].classList.remove("active");
-  }
-
-  // Glow the box of the NEXT instruction
-  if (loaded && !halted && counter < 100) {
-    cells[counter].classList.add("active");
-  }
-
-  outputEl.textContent = outputText || "Waiting for the program to run...";
-}
-
-// =====================================================
-// 6. ERRORS
-// =====================================================
-function fail(message) {
-  halted = true;
-  explainerEl.textContent = "Error: " + message;
-  outputText += "*** " + message + " ***\n";
-  updateScreen();
-  return false;
-}
-
-// =====================================================
-// 7. LOAD THE PROGRAM FROM THE TEXT BOX INTO MEMORY
+// 12. LOAD THE PROGRAM INTO MEMORY
 // =====================================================
 function loadProgram() {
   memory.fill(0);
@@ -145,6 +311,8 @@ function loadProgram() {
   counter = 0;
   instrRegister = 0;
   outputText = "";
+  stepCount = 0;
+  undoStack = [];
   halted = false;
   loaded = false;
 
@@ -152,128 +320,172 @@ function loadProgram() {
   let address = 0;
 
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].split(";")[0].trim();   // remove ; comments and spaces
-    if (line === "") continue;                    // skip empty lines
+    const line = lines[i].split(";")[0].trim();
+    if (line === "") continue;
 
     if (address > 99) {
-      return fail("Your program is longer than 100 lines.");
+      return fail("Your program is longer than 100 lines.", "Memory only has 100 boxes (00 to 99).");
     }
-        const result = translateLine(line);
+
+    const result = translateLine(line);
     if (result.error) {
-      return fail("Line " + (i + 1) + ": " + result.error);
+      return fail("Line " + (i + 1) + ": " + result.error, "Check the cheat sheet for the instruction words.");
     }
 
     memory[address] = result.value;
     address++;
   }
 
+  watchLog = [memory[watchAddr]];
   loaded = true;
   return true;
 }
 
 // =====================================================
-// 8. RUN ONE INSTRUCTION (the heart of the computer)
+// 13. SNAPSHOTS (the time machine behind Step Back)
+// =====================================================
+function snapshot() {
+  return {
+    memory: memory.slice(),          // slice() makes a COPY of the list
+    accumulator, counter, instrRegister, outputText, stepCount,
+    explain: explainerEl.textContent,
+    watchLog: watchLog.slice(),
+    watchAddr
+  };
+}
+
+function restore(s) {
+  memory = s.memory.slice();
+  accumulator = s.accumulator;
+  counter = s.counter;
+  instrRegister = s.instrRegister;
+  outputText = s.outputText;
+  stepCount = s.stepCount;
+  watchLog = s.watchLog.slice();
+  watchAddr = s.watchAddr;
+  watchInput.value = watchAddr;
+  loaded = true;
+  halted = false;
+  explainerEl.classList.remove("error");
+  explainerEl.textContent = s.explain;
+  updateScreen();
+}
+
+// =====================================================
+// 14. RUN ONE INSTRUCTION
 // =====================================================
 function step() {
-  if (!loaded) {
-    if (!loadProgram()) return false;
-  }
+  if (!loaded && !loadProgram()) return false;
   if (halted) return false;
 
-  // Fetch: grab the instruction the counter points to
+  undoStack.push(snapshot());          // save the "before" picture
+
+  // FETCH
   instrRegister = memory[counter];
 
-  // Decode: split +1007 into operation code (10) and operand (07)
+  // DECODE
   const opcode  = Math.floor(Math.abs(instrRegister) / 100);
   const operand = Math.abs(instrRegister) % 100;
   const shown   = formatWord(instrRegister);
+  const box     = formatAddr(operand);
+  const name    = NAMES[opcode] || "???";
 
-  let jumped = false;   // did a BRANCH change the counter?
+  const where = "At instruction " + formatAddr(counter) + ": ";
+  const oops = (message, hint) => fail(where + message, hint);
+
+  const accBox = accEl.parentElement;
+  let jumped = false;
   let explain = "";
+  let anim = null;                     // which animation to play
 
-  // Execute: do what the operation code says
+  explainerEl.classList.remove("error");
+
+  // EXECUTE
   switch (opcode) {
 
     case 10: {  // READ
-      const answer = prompt("Enter a number for memory box " + formatAddr(operand) + ":");
-      if (answer === null) return fail("You cancelled the input.");
+      const answer = prompt("Enter a number for memory box " + box + ":");
+      if (answer === null) {
+        return oops("You cancelled the input.", "Press Step Back, then Step to try again.");
+      }
       const text = answer.trim();
       if (!NUMBER_PATTERN.test(text)) {
-        return fail('"' + text + '" is not a valid number (use up to 4 digits).');
+        return oops('"' + text + '" is not a valid number.', "Type a whole number from -9999 to 9999.");
       }
       memory[operand] = parseInt(text, 10);
       outputText += "Input: " + formatWord(memory[operand]) + "\n";
-      explain = "READ - asked you for a number and stored it in box " + formatAddr(operand) + ".";
+      explain = "Asked you for a number. You typed " + formatWord(memory[operand]) +
+                ", and it was stored in box " + box + ".";
+      anim = { from: null, to: cells[operand], text: "" };
       break;
     }
 
     case 11:    // WRITE
       outputText += formatWord(memory[operand]) + "\n";
-      explain = "WRITE - showed the number in box " + formatAddr(operand) + " on the screen.";
+      explain = "Showed box " + box + " (" + formatWord(memory[operand]) + ") on the screen.";
+      anim = { from: cells[operand], to: outputEl, text: formatWord(memory[operand]) };
       break;
 
     case 20:    // LOAD
       accumulator = memory[operand];
-      explain = "LOAD - copied the number in box " + formatAddr(operand) +
-                " into the accumulator. It is now " + formatWord(accumulator) + ".";
+      explain = "Copied box " + box + " into the accumulator. The accumulator is now " +
+                formatWord(accumulator) + ".";
+      anim = { from: cells[operand], to: accBox, text: formatWord(accumulator) };
       break;
 
     case 21:    // STORE
       memory[operand] = accumulator;
-      explain = "STORE - copied the accumulator (" + formatWord(accumulator) +
-                ") into box " + formatAddr(operand) + ".";
+      explain = "Copied the accumulator (" + formatWord(accumulator) + ") into box " + box + ".";
+      anim = { from: accBox, to: cells[operand], text: formatWord(accumulator) };
       break;
 
-    case 30: {  // ADD
-      const result = accumulator + memory[operand];
-      if (!fitsInWord(result)) return fail("Overflow! The answer " + result + " is too big.");
-      accumulator = result;
-      explain = "ADD - added box " + formatAddr(operand) + " to the accumulator. It is now " +
-                formatWord(accumulator) + ".";
-      break;
-    }
+    case 30: case 31: case 33: {  // ADD, SUBTRACT, MULTIPLY
+      const left  = accumulator;
+      const right = memory[operand];
+      const sym = opcode === 30 ? "+" : opcode === 31 ? "-" : "×";
+      const result = opcode === 30 ? left + right
+                   : opcode === 31 ? left - right
+                   : left * right;
 
-    case 31: {  // SUBTRACT
-      const result = accumulator - memory[operand];
-      if (!fitsInWord(result)) return fail("Overflow! The answer " + result + " is too big.");
+      if (!fitsInWord(result)) {
+        return oops("Overflow! " + left + " " + sym + " " + right + " = " + result + ", which is too big.",
+                    "Simpletron numbers only go from -9999 to +9999.");
+      }
       accumulator = result;
-      explain = "SUBTRACT - subtracted box " + formatAddr(operand) + " from the accumulator. It is now " +
-                formatWord(accumulator) + ".";
+      explain = "Accumulator (" + formatWord(left) + ") " + sym + " box " + box + " (" +
+                formatWord(right) + ") = " + formatWord(result) + ". The accumulator is now " +
+                formatWord(result) + ".";
+      anim = { from: cells[operand], to: accBox, text: formatWord(right) };
       break;
     }
 
     case 32: {  // DIVIDE
-      if (memory[operand] === 0) {
-        return fail("You tried to divide by zero (box " + formatAddr(operand) + " is 0).");
+      const left  = accumulator;
+      const right = memory[operand];
+      if (right === 0) {
+        return oops("You tried to divide by zero (box " + box + " holds 0).",
+                    "Make sure box " + box + " has a non-zero number first, or use BRANCHZERO to skip the division.");
       }
-      accumulator = Math.trunc(accumulator / memory[operand]);
-      explain = "DIVIDE - divided the accumulator by box " + formatAddr(operand) +
-                ". It is now " + formatWord(accumulator) + ".";
-      break;
-    }
-
-    case 33: {  // MULTIPLY
-      const result = accumulator * memory[operand];
-      if (!fitsInWord(result)) return fail("Overflow! The answer " + result + " is too big.");
-      accumulator = result;
-      explain = "MULTIPLY - multiplied the accumulator by box " + formatAddr(operand) +
-                ". It is now " + formatWord(accumulator) + ".";
+      accumulator = Math.trunc(left / right);
+      explain = "Accumulator (" + formatWord(left) + ") ÷ box " + box + " (" + formatWord(right) +
+                ") = " + formatWord(accumulator) + ". Decimals are cut off.";
+      anim = { from: cells[operand], to: accBox, text: formatWord(right) };
       break;
     }
 
     case 40:    // BRANCH
       counter = operand;
       jumped = true;
-      explain = "BRANCH - jumped to instruction " + formatAddr(operand) + ".";
+      explain = "Jumped to instruction " + box + ".";
       break;
 
     case 41:    // BRANCHNEG
       if (accumulator < 0) {
         counter = operand;
         jumped = true;
-        explain = "BRANCHNEG - the accumulator is negative, so it jumped to " + formatAddr(operand) + ".";
+        explain = "The accumulator (" + formatWord(accumulator) + ") is negative, so it jumped to " + box + ".";
       } else {
-        explain = "BRANCHNEG - the accumulator is not negative, so it did not jump.";
+        explain = "The accumulator (" + formatWord(accumulator) + ") is not negative, so it did not jump.";
       }
       break;
 
@@ -281,49 +493,111 @@ function step() {
       if (accumulator === 0) {
         counter = operand;
         jumped = true;
-        explain = "BRANCHZERO - the accumulator is zero, so it jumped to " + formatAddr(operand) + ".";
+        explain = "The accumulator is zero, so it jumped to " + box + ".";
       } else {
-        explain = "BRANCHZERO - the accumulator is not zero, so it did not jump.";
+        explain = "The accumulator (" + formatWord(accumulator) + ") is not zero, so it did not jump.";
       }
       break;
 
     case 43:    // HALT
       halted = true;
       outputText += "*** Program finished ***\n";
-      explain = "HALT - the program has stopped. Press Reset to run it again.";
+      explain = "The program has stopped. Press Reset or Run to go again.";
+      beep(880, 0.25, "sine");
       break;
 
     default:
-      return fail('"' + shown + '" is not a valid instruction (unknown code ' + opcode + ").");
+      return oops(shown + " is not a valid instruction (operation code " + opcode + ").",
+                  "Valid codes are 10, 11, 20, 21, 30-33, and 40-43. Did your program forget HALT?");
   }
 
-  // Move the counter to the next instruction (unless we jumped or stopped)
+  // Move to the next instruction (unless we jumped or stopped)
   if (!jumped && !halted) counter++;
+  stepCount++;
 
   if (!halted && counter > 99) {
-    return fail("The program ran past the end of memory. Did you forget HALT?");
+    return oops("The program ran past the end of memory.", "Add a HALT instruction at the end.");
   }
 
-  explainerEl.textContent = shown + " - " + explain;
+  // Update the memory watch
+  const watched = memory[watchAddr];
+  if (watched !== watchLog[watchLog.length - 1]) {
+    watchLog.push(watched);
+    if (watchLog.length > 30) watchLog.shift();
+  }
+
+  explainerEl.textContent = shown + " = " + name + " " + box + ".  " + explain;
   updateScreen();
-  return !halted;   // true = keep going, false = stopped
+  playAnim(anim);
+  if (opcode !== 43) beep(300 + opcode * 12);
+
+  return !halted;
 }
 
 // =====================================================
-// 9. RUN EVERYTHING, AND RESET
+// 15. RUN, PAUSE, STEP BACK, RESET
 // =====================================================
-function run() {
+function stopRun() {
+  runToken++;
+  running = false;
+  runBtn.textContent = "Run";
+}
+
+async function run() {
+  if (running) {              // clicking Run again acts as Pause
+    stopRun();
+    return;
+  }
+  if (halted) reset();        // finished before? start over
+
+  running = true;
+  runBtn.textContent = "Pause";
+  const myToken = ++runToken;
+
+  const delay = () => {
+    const speed = Number(speedEl.value);
+    return speed >= 10 ? 0 : 1100 - speed * 100;
+  };
+
   let count = 0;
-  while (step()) {
-    count++;
-    if (count >= MAX_STEPS) {
-      fail("Too many steps. Maybe your program loops forever?");
+  let first = true;
+
+  while (myToken === runToken) {
+    // Pause at breakpoints (but not on the very first instruction we start from)
+    if (!first && loaded && !halted && breakpoints.has(counter)) {
+      explainerEl.textContent = "Paused at breakpoint " + formatAddr(counter) +
+                                ". Press Run to continue, or Step to go one at a time.";
       break;
     }
+    first = false;
+
+    animMs = Math.min(500, delay() * 0.8);
+    if (!step()) break;
+
+    count++;
+    if (count >= MAX_STEPS) {
+      fail("Too many steps.", "Your program may loop forever. Check that a BRANCH can eventually stop.");
+      break;
+    }
+    await sleep(delay());
   }
+
+  if (myToken === runToken) stopRun();
+}
+
+function stepBack() {
+  stopRun();
+  if (undoStack.length === 0) {
+    explainerEl.classList.remove("error");
+    explainerEl.textContent = "Nothing to undo yet.";
+    return;
+  }
+  restore(undoStack.pop());
+  beep(220);
 }
 
 function reset() {
+  stopRun();
   memory.fill(0);
   accumulator = 0;
   counter = 0;
@@ -331,22 +605,161 @@ function reset() {
   loaded = false;
   halted = false;
   outputText = "";
+  stepCount = 0;
+  undoStack = [];
+  watchLog = [0];
+  explainerEl.classList.remove("error");
   explainerEl.textContent = "Press Step to run the first instruction.";
   updateScreen();
 }
 
 // =====================================================
-// 10. CONNECT THE BUTTONS
+// 16. SAVE, LOAD, SHARE
 // =====================================================
-document.getElementById("btn-run").addEventListener("click", run);
-document.getElementById("btn-step").addEventListener("click", step);
-document.getElementById("btn-reset").addEventListener("click", reset);
+function readSaved() {
+  try {
+    return JSON.parse(localStorage.getItem("simpletron-programs")) || {};
+  } catch (e) {
+    return {};
+  }
+}
 
-// If you edit the program text, start fresh
+function writeSaved(obj) {
+  try {
+    localStorage.setItem("simpletron-programs", JSON.stringify(obj));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function refreshList() {
+  listEl.innerHTML = "";
+
+  const examples = document.createElement("optgroup");
+  examples.label = "Examples";
+  for (const sampleName in SAMPLES) {
+    const opt = document.createElement("option");
+    opt.value = "sample:" + sampleName;
+    opt.textContent = sampleName;
+    examples.appendChild(opt);
+  }
+  listEl.appendChild(examples);
+
+  const names = Object.keys(readSaved());
+  if (names.length > 0) {
+    const mine = document.createElement("optgroup");
+    mine.label = "My saved programs";
+    for (const savedName of names) {
+      const opt = document.createElement("option");
+      opt.value = "saved:" + savedName;
+      opt.textContent = savedName;
+      mine.appendChild(opt);
+    }
+    listEl.appendChild(mine);
+  }
+}
+
+// Split "saved:My program" into kind = "saved", name = "My program"
+function parseChoice() {
+  const value = listEl.value;
+  const cut = value.indexOf(":");
+  return { kind: value.slice(0, cut), name: value.slice(cut + 1) };
+}
+
+function loadChoice() {
+  const { kind, name } = parseChoice();
+  const text = kind === "sample" ? SAMPLES[name] : readSaved()[name];
+  if (text === undefined) return;
+  programBox.value = text;
+  reset();
+}
+
+function saveProgram() {
+  const name = (prompt("Name for your program:") || "").trim();
+  if (name === "") return;
+  const saved = readSaved();
+  saved[name] = programBox.value;
+  if (!writeSaved(saved)) {
+    explainerEl.textContent = "Could not save. Your browser may be blocking storage.";
+    return;
+  }
+  refreshList();
+  listEl.value = "saved:" + name;
+  explainerEl.textContent = 'Saved as "' + name + '".';
+}
+
+function deleteProgram() {
+  const { kind, name } = parseChoice();
+  if (kind !== "saved") {
+    explainerEl.textContent = "Examples can't be deleted. Only your saved programs can.";
+    return;
+  }
+  if (!confirm('Delete "' + name + '"?')) return;
+  const saved = readSaved();
+  delete saved[name];
+  writeSaved(saved);
+  refreshList();
+  explainerEl.textContent = 'Deleted "' + name + '".';
+}
+
+async function shareLink() {
+  const url = location.origin + location.pathname + "#p=" + encodeURIComponent(programBox.value);
+  try {
+    await navigator.clipboard.writeText(url);
+    explainerEl.textContent = "Link copied! Send it to anyone and they will see your program.";
+  } catch (e) {
+    prompt("Copy this link:", url);
+  }
+}
+
+// If the page was opened from a share link, fill the editor
+function loadFromLink() {
+  if (location.hash.startsWith("#p=")) {
+    try {
+      programBox.value = decodeURIComponent(location.hash.slice(3));
+    } catch (e) {
+      // bad link, ignore it
+    }
+  }
+}
+
+// =====================================================
+// 17. CONNECT THE BUTTONS
+// =====================================================
+runBtn.addEventListener("click", run);
+$("btn-step").addEventListener("click", () => { stopRun(); animMs = 500; step(); });
+$("btn-back").addEventListener("click", stepBack);
+$("btn-reset").addEventListener("click", reset);
+
+$("btn-load").addEventListener("click", loadChoice);
+$("btn-save").addEventListener("click", saveProgram);
+$("btn-delete").addEventListener("click", deleteProgram);
+$("btn-share").addEventListener("click", shareLink);
+
+$("btn-clear-bp").addEventListener("click", () => { breakpoints.clear(); updateScreen(); });
+
+themeBtn.addEventListener("click", () => {
+  const now = document.documentElement.getAttribute("data-theme");
+  applyTheme(now === "light" ? "dark" : "light");
+});
+
+watchInput.addEventListener("input", () => {
+  let n = parseInt(watchInput.value, 10);
+  if (isNaN(n)) n = 0;
+  watchAddr = Math.max(0, Math.min(99, n));
+  watchLog = [memory[watchAddr]];
+  updateScreen();
+});
+
+// Editing the program starts fresh
 programBox.addEventListener("input", reset);
 
 // =====================================================
-// 11. START UP
+// 18. START UP
 // =====================================================
+initTheme();
 buildMemoryGrid();
-updateScreen();
+refreshList();
+loadFromLink();
+reset();

@@ -1,17 +1,33 @@
-/* ---------- COLORS (change these to restyle everything) ---------- */
+/* ---------- COLORS ---------- */
 :root {
   --board: #1f3b2d;
   --panel: #2a4d3b;
+  --inset: #14281e;
   --chalk: #f5f5ee;
   --yellow: #ffd95a;
   --blue: #7ec8e3;
   --line: #4d7a63;
+  --value: #ffd95a;
+  --title: #ffd95a;
+  --danger: #ff6b6b;
+}
+
+/* Light "paper" theme: only the colors change */
+:root[data-theme="light"] {
+  --board: #f3ecd9;
+  --panel: #fffaf0;
+  --inset: #f0e6cc;
+  --chalk: #2d2a26;
+  --yellow: #ffcf33;
+  --blue: #1b6d8c;
+  --line: #c9b98f;
+  --value: #a34a00;
+  --title: #7a4b00;
+  --danger: #c62828;
 }
 
 /* ---------- BASIC PAGE ---------- */
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 body {
   margin: 0;
@@ -21,22 +37,19 @@ body {
   line-height: 1.5;
 }
 
-header {
-  text-align: center;
-  padding: 24px 16px 8px;
+header { text-align: center; padding: 24px 16px 8px; }
+header h1 { margin: 0; font-size: 2.2rem; color: var(--title); }
+
+.settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  justify-content: center;
+  align-items: center;
+  margin-top: 8px;
 }
 
-header h1 {
-  margin: 0;
-  font-size: 2.2rem;
-  color: var(--yellow);
-}
-
-footer {
-  text-align: center;
-  padding: 20px;
-  opacity: 0.7;
-}
+footer { text-align: center; padding: 20px; opacity: 0.7; }
 
 /* ---------- LAYOUT ---------- */
 main {
@@ -48,9 +61,7 @@ main {
   margin: 0 auto;
 }
 
-.wide {
-  grid-column: 1 / -1;
-}
+.wide { grid-column: 1 / -1; }
 
 /* ---------- PANELS ---------- */
 .panel {
@@ -60,16 +71,22 @@ main {
   padding: 16px;
 }
 
-.panel h2 {
-  margin-top: 0;
-  color: var(--blue);
-  font-size: 1.2rem;
+.panel h2 { margin-top: 0; color: var(--blue); font-size: 1.2rem; }
+
+.hint { font-size: 0.85rem; opacity: 0.8; margin: 8px 0 0; }
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
 }
 
-/* ---------- EDITOR AND BUTTONS ---------- */
+/* ---------- EDITOR, BUTTONS, INPUTS ---------- */
 textarea {
   width: 100%;
-  background: #14281e;
+  background: var(--inset);
   color: var(--chalk);
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -79,12 +96,16 @@ textarea {
   resize: vertical;
 }
 
-.buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
+select, input[type="number"] {
+  background: var(--inset);
+  color: var(--chalk);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 0.9rem;
 }
+
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 
 button {
   background: var(--yellow);
@@ -97,30 +118,34 @@ button {
   cursor: pointer;
 }
 
-button:hover {
-  transform: translateY(-2px);
-}
+button.small { padding: 4px 10px; font-size: 0.85rem; }
+button:hover { transform: translateY(-2px); }
+
+.speed { display: block; margin-top: 10px; font-size: 0.9rem; }
+.speed input { width: 100%; }
 
 /* ---------- REGISTERS ---------- */
 .register {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #14281e;
+  background: var(--inset);
   border-radius: 8px;
-  padding: 8px 12px;
-  margin-bottom: 8px;
+  padding: 6px 12px;
+  margin-bottom: 6px;
 }
 
 .register .value {
   font-family: "Consolas", monospace;
-  font-size: 1.3rem;
-  color: var(--yellow);
+  font-size: 1.2rem;
+  color: var(--value);
 }
 
-/* ---------- OUTPUT ---------- */
+/* ---------- EXPLAINER AND OUTPUT ---------- */
+#explainer.error { color: var(--danger); font-weight: bold; }
+
 pre {
-  background: #14281e;
+  background: var(--inset);
   border-radius: 8px;
   padding: 10px;
   min-height: 80px;
@@ -136,7 +161,9 @@ pre {
 }
 
 .cell {
-  background: #14281e;
+  position: relative;
+  cursor: pointer;
+  background: var(--inset);
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 4px;
@@ -145,26 +172,65 @@ pre {
   font-size: 0.8rem;
 }
 
-.cell .addr {
-  display: block;
-  color: var(--blue);
-  font-size: 0.7rem;
+.cell .addr { display: block; color: var(--blue); font-size: 0.7rem; }
+.cell .val { display: block; color: var(--chalk); }
+
+.cell.active { background: var(--yellow); }
+.cell.active .val, .cell.active .addr { color: #222; }
+
+.cell.watched { outline: 2px solid var(--blue); }
+
+/* The red breakpoint dot */
+.cell.bp::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
 }
 
-.cell .val {
-  display: block;
-  color: var(--chalk);
+/* ---------- MEMORY WATCH ---------- */
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 64px;
+  margin-top: 8px;
 }
+.bar { width: 14px; background: var(--blue); border-radius: 3px 3px 0 0; }
+.bar.neg { background: var(--danger); }
 
-/* Used later to make the current cell glow */
-.cell.active {
+/* ---------- CHEAT SHEET ---------- */
+table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 0.85rem; }
+th, td { border: 1px solid var(--line); padding: 3px 6px; text-align: left; }
+summary { cursor: pointer; }
+
+/* ---------- ANIMATIONS ---------- */
+.chip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1000;
+  pointer-events: none;
   background: var(--yellow);
   color: #222;
+  font-family: "Consolas", monospace;
+  font-weight: bold;
+  padding: 2px 8px;
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
+
+@keyframes flash {
+  0%   { background: var(--blue); transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+.flash { animation: flash 0.6s ease-out; }
 
 /* ---------- PHONE FRIENDLY ---------- */
 @media (max-width: 600px) {
-  #memory {
-    grid-template-columns: repeat(5, 1fr);
-  }
+  #memory { grid-template-columns: repeat(5, 1fr); }
 }

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,6 +11,11 @@
   <header>
     <h1>Simpletron Classroom</h1>
     <p>A tiny pretend computer that shows how real computers think.</p>
+    <div class="settings">
+      <button id="btn-theme" class="small">Switch to paper mode</button>
+      <label><input type="checkbox" id="opt-sound"> Sound</label>
+      <label><input type="checkbox" id="opt-anim" checked> Animations</label>
+    </div>
   </header>
 
   <main>
@@ -18,6 +23,15 @@
     <!-- 1. PROGRAM EDITOR -->
     <section class="panel">
       <h2>1. Your Program</h2>
+
+      <div class="row">
+        <select id="program-list"></select>
+        <button class="small" id="btn-load">Load</button>
+        <button class="small" id="btn-save">Save as...</button>
+        <button class="small" id="btn-delete">Delete</button>
+        <button class="small" id="btn-share">Share link</button>
+      </div>
+
       <textarea id="program" rows="12" spellcheck="false">READ 07      ; assembly words
 READ 08
 +2007         ; machine code
@@ -25,29 +39,30 @@ READ 08
 STORE 09
 WRITE 09
 HALT</textarea>
+
       <div class="buttons">
         <button id="btn-run">Run</button>
         <button id="btn-step">Step</button>
         <button id="btn-back">Step Back</button>
         <button id="btn-reset">Reset</button>
       </div>
+
+      <label class="speed">Speed (slow to instant)
+        <input type="range" id="speed" min="1" max="10" value="5">
+      </label>
+
+      <p class="hint">Write words (READ 07) or numbers (+1007). Click any memory box below to set a breakpoint.</p>
     </section>
 
     <!-- 2. REGISTERS -->
     <section class="panel">
       <h2>2. The Processor</h2>
-      <div class="register">
-        <span class="label">Accumulator</span>
-        <span class="value" id="acc">+0000</span>
-      </div>
-      <div class="register">
-        <span class="label">Instruction Counter</span>
-        <span class="value" id="counter">00</span>
-      </div>
-      <div class="register">
-        <span class="label">Instruction Register</span>
-        <span class="value" id="instr">+0000</span>
-      </div>
+      <div class="register"><span class="label">Accumulator</span><span class="value" id="acc">+0000</span></div>
+      <div class="register"><span class="label">Instruction Counter</span><span class="value" id="counter">00</span></div>
+      <div class="register"><span class="label">Instruction Register</span><span class="value" id="instr">+0000</span></div>
+      <div class="register"><span class="label">Operation Code</span><span class="value" id="opcode">00</span></div>
+      <div class="register"><span class="label">Operand</span><span class="value" id="operand">00</span></div>
+      <div class="register"><span class="label">Steps taken</span><span class="value" id="steps">0</span></div>
     </section>
 
     <!-- 3. EXPLAINER -->
@@ -62,9 +77,46 @@ HALT</textarea>
       <pre id="output">Waiting for the program to run...</pre>
     </section>
 
-    <!-- 5. MEMORY -->
+    <!-- 5. MEMORY WATCH -->
+    <section class="panel">
+      <h2>5. Memory Watch</h2>
+      <label>Watch box
+        <input type="number" id="watch-addr" min="0" max="99" value="9">
+      </label>
+      <p id="watch-chain"></p>
+      <div id="watch-bars" class="bars"></div>
+    </section>
+
+    <!-- 6. CHEAT SHEET -->
+    <section class="panel">
+      <h2>6. Instruction Cheat Sheet</h2>
+      <details>
+        <summary>Click to open</summary>
+        <table>
+          <tr><th>Code</th><th>Word</th><th>What it does</th></tr>
+          <tr><td>10</td><td>READ</td><td>Ask for a number, store in box</td></tr>
+          <tr><td>11</td><td>WRITE</td><td>Show a box on the screen</td></tr>
+          <tr><td>20</td><td>LOAD</td><td>Box to accumulator</td></tr>
+          <tr><td>21</td><td>STORE</td><td>Accumulator to box</td></tr>
+          <tr><td>30</td><td>ADD</td><td>Accumulator + box</td></tr>
+          <tr><td>31</td><td>SUBTRACT</td><td>Accumulator - box</td></tr>
+          <tr><td>32</td><td>DIVIDE</td><td>Accumulator / box</td></tr>
+          <tr><td>33</td><td>MULTIPLY</td><td>Accumulator x box</td></tr>
+          <tr><td>40</td><td>BRANCH</td><td>Jump to instruction</td></tr>
+          <tr><td>41</td><td>BRANCHNEG</td><td>Jump if accumulator is negative</td></tr>
+          <tr><td>42</td><td>BRANCHZERO</td><td>Jump if accumulator is zero</td></tr>
+          <tr><td>43</td><td>HALT</td><td>Stop</td></tr>
+        </table>
+      </details>
+    </section>
+
+    <!-- 7. MEMORY -->
     <section class="panel wide">
-      <h2>5. Memory (100 boxes)</h2>
+      <h2>7. Memory (100 boxes)</h2>
+      <div class="row">
+        <span class="hint">Click a box to add or remove a red breakpoint.</span>
+        <button class="small" id="btn-clear-bp">Clear breakpoints</button>
+      </div>
       <div id="memory"></div>
     </section>
 
