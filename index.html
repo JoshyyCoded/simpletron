@@ -96,20 +96,25 @@ HALT</textarea>
           <tr><th>Code</th><th>Word</th><th>What it does</th></tr>
           <tr><td>10</td><td>READ</td><td>Ask for a number, store in box</td></tr>
           <tr><td>11</td><td>WRITE</td><td>Show a box on the screen</td></tr>
-          <tr><td>20</td><td>LOAD</td><td>Box to accumulator</td></tr>
+          <tr><td>20</td><td>LOADM</td><td>Box to accumulator</td></tr>
           <tr><td>21</td><td>STORE</td><td>Accumulator to box</td></tr>
-          <tr><td>30</td><td>ADD</td><td>Accumulator + box</td></tr>
-          <tr><td>31</td><td>SUBTRACT</td><td>Accumulator - box</td></tr>
-          <tr><td>32</td><td>DIVIDE</td><td>Accumulator / box</td></tr>
-          <tr><td>33</td><td>MULTIPLY</td><td>Accumulator x box</td></tr>
-          <tr><td>40</td><td>BRANCH</td><td>Jump to instruction</td></tr>
-          <tr><td>41</td><td>BRANCHNEG</td><td>Jump if accumulator is negative</td></tr>
-          <tr><td>42</td><td>BRANCHZERO</td><td>Jump if accumulator is zero</td></tr>
+          <tr><td>22</td><td>LOADI</td><td>Number 00-99 to accumulator</td></tr>
+          <tr><td>30-34</td><td>ADDM SUBM DIVM MODM MULM</td><td>Accumulator and a box</td></tr>
+          <tr><td>35-39</td><td>ADDI SUBI DIVI MODI MULI</td><td>Accumulator and a number</td></tr>
+          <tr><td>40</td><td>JMP</td><td>Jump to instruction</td></tr>
+          <tr><td>41</td><td>JN</td><td>Jump if accumulator is negative</td></tr>
+          <tr><td>42</td><td>JZ</td><td>Jump if accumulator is zero</td></tr>
           <tr><td>43</td><td>HALT</td><td>Stop</td></tr>
         </table>
       </details>
     </section>
 
+        <!-- 8. MEMORY DUMP -->
+    <section class="panel wide">
+      <h2>8. Memory Dump</h2>
+      <pre id="dump"></pre>
+    </section>
+    
     <!-- 7. MEMORY -->
     <section class="panel wide">
       <h2>7. Memory (100 boxes)</h2>

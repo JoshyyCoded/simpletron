@@ -234,3 +234,10 @@ summary { cursor: pointer; }
 @media (max-width: 600px) {
   #memory { grid-template-columns: repeat(5, 1fr); }
 }
+
+#dump {
+  white-space: pre;       /* keep the columns lined up */
+  overflow-x: auto;       /* scroll sideways on phones */
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 0.8rem;
+}

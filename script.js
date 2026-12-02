@@ -1,6 +1,7 @@
 // =====================================================
 // 1. FIND THINGS ON THE PAGE
 // =====================================================
+const dumpEl = $("dump");
 const $ = (id) => document.getElementById(id);   // a short nickname for getElementById
 
 const memoryDiv   = $("memory");
@@ -48,13 +49,20 @@ const MAX_STEPS = 5000;
 const NUMBER_PATTERN = /^[+-]?\d{1,4}$/;
 const cells = [];
 
+// The professor's official instructions
 const OPCODES = {
-  READ: 10,       WRITE: 11,
-  LOAD: 20,       STORE: 21,
-  ADD: 30,        SUBTRACT: 31,
-  DIVIDE: 32,     MULTIPLY: 33,
-  BRANCH: 40,     BRANCHNEG: 41,
-  BRANCHZERO: 42, HALT: 43
+  READ: 10,   WRITE: 11,
+  LOADM: 20,  STORE: 21,  LOADI: 22,
+  ADDM: 30,   SUBM: 31,   DIVM: 32,  MODM: 33,  MULM: 34,
+  ADDI: 35,   SUBI: 36,   DIVI: 37,  MODI: 38,  MULI: 39,
+  JMP: 40,    JN: 41,     JZ: 42,    HALT: 43
+};
+
+// Our older names still work: they point to the official ones
+const ALIASES = {
+  LOAD: "LOADM",  ADD: "ADDM",  SUBTRACT: "SUBM",
+  DIVIDE: "DIVM", MULTIPLY: "MULM",
+  BRANCH: "JMP",  BRANCHNEG: "JN",  BRANCHZERO: "JZ"
 };
 
 // Reverse dictionary: 10 -> "READ"
@@ -238,6 +246,36 @@ function renderWatch() {
   }
 }
 
+// One register line: label on the left, value on the right
+function dumpLine(label, value) {
+  return (label + ":").padEnd(22) + String(value).padStart(5) + "\n";
+}
+
+// Build the whole dump as text, like the professor's sample
+function buildDump() {
+  const op  = Math.floor(Math.abs(instrRegister) / 100);
+  const opr = Math.abs(instrRegister) % 100;
+
+  let text = "REGISTERS:\n";
+  text += dumpLine("accumulator",         formatWord(accumulator));
+  text += dumpLine("programCounter",      formatAddr(counter));
+  text += dumpLine("instructionRegister", formatWord(instrRegister));
+  text += dumpLine("operationCode",       formatAddr(op));
+  text += dumpLine("operand",             formatAddr(opr));
+
+  text += "\nMEMORY:\n";
+  text += "  " + Array.from({ length: 10 }, (_, c) => String(c).padStart(8)).join("") + "\n";
+
+  for (let r = 0; r < 10; r++) {
+    let row = String(r * 10).padStart(2, "0");
+    for (let c = 0; c < 10; c++) {
+      row += formatWord(memory[r * 10 + c]).padStart(8);
+    }
+    text += row + "\n";
+  }
+  return text;
+}
+
 function updateScreen() {
   accEl.textContent     = formatWord(accumulator);
   counterEl.textContent = formatAddr(counter);
@@ -254,6 +292,7 @@ function updateScreen() {
   }
 
   outputEl.textContent = outputText || "Waiting for the program to run...";
+  dumpEl.textContent = buildDump();
   renderWatch();
 }
 
@@ -279,7 +318,8 @@ function translateLine(text) {
   }
 
   const parts = text.split(/\s+/);
-  const word = parts[0].toUpperCase();
+    let word = parts[0].toUpperCase();
+  if (word in ALIASES) word = ALIASES[word];   // LOAD becomes LOADM
 
   if (!(word in OPCODES)) {
     return { error: '"' + parts[0] + '" is not an instruction word.' };
@@ -319,15 +359,23 @@ function loadProgram() {
   const lines = programBox.value.split("\n");
   let address = 0;
 
-  for (let i = 0; i < lines.length; i++) {
+    for (let i = 0; i < lines.length; i++) {
     const line = lines[i].split(";")[0].trim();
     if (line === "") continue;
+
+    // Does the line start with an address column, like "03  3008"?
+    let text = line;
+    const parts = line.split(/\s+/);
+    if (parts.length >= 2 && /^\d{1,2}$/.test(parts[0])) {
+      address = parseInt(parts[0], 10);     // use that address
+      text = parts.slice(1).join(" ");      // the rest is the instruction
+    }
 
     if (address > 99) {
       return fail("Your program is longer than 100 lines.", "Memory only has 100 boxes (00 to 99).");
     }
 
-    const result = translateLine(line);
+    const result = translateLine(text);
     if (result.error) {
       return fail("Line " + (i + 1) + ": " + result.error, "Check the cheat sheet for the instruction words.");
     }
@@ -438,38 +486,42 @@ function step() {
       explain = "Copied the accumulator (" + formatWord(accumulator) + ") into box " + box + ".";
       anim = { from: accBox, to: cells[operand], text: formatWord(accumulator) };
       break;
+    
+    case 22:    // LOADI
+      accumulator = operand;
+      explain = "Put the number " + operand + " straight into the accumulator. It is now " +
+                formatWord(accumulator) + ".";
+      break;
 
-    case 30: case 31: case 33: {  // ADD, SUBTRACT, MULTIPLY
+        case 30: case 31: case 32: case 33: case 34:     // the M versions (value from a box)
+    case 35: case 36: case 37: case 38: case 39: {   // the I versions (value is the operand)
+      const isImmediate = opcode >= 35;
+      const kind  = isImmediate ? opcode - 5 : opcode;     // 35 becomes 30, 36 becomes 31...
       const left  = accumulator;
-      const right = memory[operand];
-      const sym = opcode === 30 ? "+" : opcode === 31 ? "-" : "×";
-      const result = opcode === 30 ? left + right
-                   : opcode === 31 ? left - right
-                   : left * right;
+      const right = isImmediate ? operand : memory[operand];
+      const source = isImmediate ? "the number " + right
+                                 : "box " + box + " (" + formatWord(right) + ")";
+
+      if ((kind === 32 || kind === 33) && right === 0) {
+        return oops("You tried to divide by zero (" + source + " is 0).",
+                    "Use JZ to skip the division when the value is 0.");
+      }
+
+      let result, sym;
+      if (kind === 30)      { result = left + right;             sym = "+"; }
+      else if (kind === 31) { result = left - right;             sym = "-"; }
+      else if (kind === 32) { result = Math.trunc(left / right); sym = "÷"; }
+      else if (kind === 33) { result = left % right;             sym = "mod"; }
+      else                  { result = left * right;             sym = "×"; }
 
       if (!fitsInWord(result)) {
         return oops("Overflow! " + left + " " + sym + " " + right + " = " + result + ", which is too big.",
                     "Simpletron numbers only go from -9999 to +9999.");
       }
       accumulator = result;
-      explain = "Accumulator (" + formatWord(left) + ") " + sym + " box " + box + " (" +
-                formatWord(right) + ") = " + formatWord(result) + ". The accumulator is now " +
-                formatWord(result) + ".";
-      anim = { from: cells[operand], to: accBox, text: formatWord(right) };
-      break;
-    }
-
-    case 32: {  // DIVIDE
-      const left  = accumulator;
-      const right = memory[operand];
-      if (right === 0) {
-        return oops("You tried to divide by zero (box " + box + " holds 0).",
-                    "Make sure box " + box + " has a non-zero number first, or use BRANCHZERO to skip the division.");
-      }
-      accumulator = Math.trunc(left / right);
-      explain = "Accumulator (" + formatWord(left) + ") ÷ box " + box + " (" + formatWord(right) +
-                ") = " + formatWord(accumulator) + ". Decimals are cut off.";
-      anim = { from: cells[operand], to: accBox, text: formatWord(right) };
+      explain = "Accumulator (" + formatWord(left) + ") " + sym + " " + source + " = " +
+                formatWord(result) + ". The accumulator is now " + formatWord(result) + ".";
+      anim = isImmediate ? null : { from: cells[operand], to: accBox, text: formatWord(right) };
       break;
     }
 
@@ -508,11 +560,11 @@ function step() {
 
     default:
       return oops(shown + " is not a valid instruction (operation code " + opcode + ").",
-                  "Valid codes are 10, 11, 20, 21, 30-33, and 40-43. Did your program forget HALT?");
+                  "Valid codes are 10, 11, 20-22, 30-39, and 40-43. Did your program forget HALT?");
   }
 
   // Move to the next instruction (unless we jumped or stopped)
-  if (!jumped && !halted) counter++;
+  if (!jumped) counter++;
   stepCount++;
 
   if (!halted && counter > 99) {
