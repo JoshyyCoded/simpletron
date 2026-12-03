@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Simpletron Classroom</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 
@@ -31,6 +31,11 @@
         <button class="small" id="btn-delete">Delete</button>
         <button class="small" id="btn-share">Share link</button>
       </div>
+      <div class="row">
+        <button class="small" id="btn-open">Open .sml file</button>
+        <button class="small" id="btn-download">Download .sml</button>
+        <input type="file" id="file-input" accept=".sml,.txt" hidden>
+      </div>
 
       <textarea id="program" rows="12" spellcheck="false">READ 07      ; assembly words
 READ 08
@@ -51,14 +56,14 @@ HALT</textarea>
         <input type="range" id="speed" min="1" max="10" value="5">
       </label>
 
-      <p class="hint">Write words (READ 07) or numbers (+1007). Click any memory box below to set a breakpoint.</p>
+      <p class="hint">Write words (READ 07), numbers (+1007), or professor style (00 1007 ; comment). Click a memory box to set a breakpoint.</p>
     </section>
 
     <!-- 2. REGISTERS -->
     <section class="panel">
       <h2>2. The Processor</h2>
       <div class="register"><span class="label">Accumulator</span><span class="value" id="acc">+0000</span></div>
-      <div class="register"><span class="label">Instruction Counter</span><span class="value" id="counter">00</span></div>
+      <div class="register"><span class="label">Program Counter</span><span class="value" id="counter">00</span></div>
       <div class="register"><span class="label">Instruction Register</span><span class="value" id="instr">+0000</span></div>
       <div class="register"><span class="label">Operation Code</span><span class="value" id="opcode">00</span></div>
       <div class="register"><span class="label">Operand</span><span class="value" id="operand">00</span></div>
@@ -109,12 +114,6 @@ HALT</textarea>
       </details>
     </section>
 
-        <!-- 8. MEMORY DUMP -->
-    <section class="panel wide">
-      <h2>8. Memory Dump</h2>
-      <pre id="dump"></pre>
-    </section>
-    
     <!-- 7. MEMORY -->
     <section class="panel wide">
       <h2>7. Memory (100 boxes)</h2>
@@ -125,10 +124,16 @@ HALT</textarea>
       <div id="memory"></div>
     </section>
 
+    <!-- 8. MEMORY DUMP -->
+    <section class="panel wide">
+      <h2>8. Memory Dump</h2>
+      <pre id="dump"></pre>
+    </section>
+
   </main>
 
   <footer>Made for learning. Built with HTML, CSS, and JavaScript.</footer>
 
-  <script src="script.js"></script>
+  <script src="script.js?v=3"></script>
 </body>
 </html>

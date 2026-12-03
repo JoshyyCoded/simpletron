@@ -1,8 +1,18 @@
 // =====================================================
+// 0. SHOW SCRIPT ERRORS ON THE PAGE (so nothing fails silently)
+// =====================================================
+window.addEventListener("error", (e) => {
+  const bar = document.createElement("div");
+  bar.className = "errorbar";
+  bar.textContent = "Script error: " + e.message + " (line " + e.lineno +
+    "). Press Ctrl+Shift+R. Make sure index.html, style.css and script.js are all the newest versions.";
+  document.body.prepend(bar);
+});
+
+// =====================================================
 // 1. FIND THINGS ON THE PAGE
 // =====================================================
-const dumpEl = $("dump");
-const $ = (id) => document.getElementById(id);   // a short nickname for getElementById
+const $ = (id) => document.getElementById(id);
 
 const memoryDiv   = $("memory");
 const programBox  = $("program");
@@ -23,6 +33,8 @@ const listEl      = $("program-list");
 const watchInput  = $("watch-addr");
 const watchChain  = $("watch-chain");
 const watchBars   = $("watch-bars");
+const dumpEl      = $("dump");
+const fileInput   = $("file-input");
 
 // =====================================================
 // 2. THE COMPUTER'S PARTS (its "state")
@@ -36,14 +48,14 @@ let halted = false;
 let outputText = "";
 let stepCount = 0;
 
-let undoStack = [];            // saved snapshots, for Step Back
-let breakpoints = new Set();   // memory boxes where Run should pause
-let watchAddr = 9;             // which box the Memory Watch follows
-let watchLog = [0];            // every value that box has had
+let undoStack = [];
+let breakpoints = new Set();
+let watchAddr = 9;
+let watchLog = [0];
 
-let running = false;           // is Run going right now?
-let runToken = 0;              // lets us cancel an old Run loop
-let animMs = 500;              // how long animations take
+let running = false;
+let runToken = 0;
+let animMs = 500;
 
 const MAX_STEPS = 5000;
 const NUMBER_PATTERN = /^[+-]?\d{1,4}$/;
@@ -58,7 +70,7 @@ const OPCODES = {
   JMP: 40,    JN: 41,     JZ: 42,    HALT: 43
 };
 
-// Our older names still work: they point to the official ones
+// Older names still work: they point to the official ones
 const ALIASES = {
   LOAD: "LOADM",  ADD: "ADDM",  SUBTRACT: "SUBM",
   DIVIDE: "DIVM", MULTIPLY: "MULM",
@@ -75,7 +87,18 @@ for (const word in OPCODES) {
 // 3. EXAMPLE PROGRAMS
 // =====================================================
 const SAMPLES = {
-  "Add two numbers": `READ 07      ; assembly words
+  "Professor sample 1 (add two numbers)": `00 1007 ; Read A
+01 1008 ; Read B
+02 2007 ; LoadM A
+03 3008 ; AddM B
+04 2109 ; Store C
+05 1109 ; Write C
+06 4300 ; Halt
+07 0000 ; A
+08 0000 ; B
+09 0000 ; C`,
+
+  "Add two numbers (mixed style)": `READ 07      ; assembly words
 READ 08
 +2007         ; machine code
 +3008
@@ -85,20 +108,20 @@ HALT`,
 
   "Largest of two numbers": `READ 10
 READ 11
-LOAD 10
-SUBTRACT 11   ; a - b
-BRANCHNEG 07  ; if negative, b is bigger
+LOADM 10
+SUBM 11       ; a - b
+JN 07         ; negative means b is bigger
 WRITE 10
 HALT
 WRITE 11
 HALT`,
 
-  "Count from 1 to 10": `LOAD 07       ; get the counter
-ADD 08        ; add 1
+  "Count from 1 to 10": `LOADM 07      ; get the counter
+ADDM 08       ; add 1
 STORE 07
 WRITE 07
-SUBTRACT 09   ; counter - 10
-BRANCHNEG 00  ; not at 10 yet? go back
+SUBM 09       ; counter - 10
+JN 00         ; not at 10 yet? go back
 HALT
 +0000         ; box 07: the counter
 +0001         ; box 08: the number one
@@ -106,10 +129,56 @@ HALT
 
   "Divide two numbers (try 0)": `READ 07
 READ 08
-LOAD 07
-DIVIDE 08
+LOADM 07
+DIVM 08
 STORE 09
 WRITE 09
+HALT`,
+
+  "Exercise 1: even or odd": `READ 12       ; read the number
+LOADM 12
+MODI 02       ; remainder after dividing by 2
+JZ 06         ; remainder 0 means even
+LOADI 00      ; odd: answer is 0
+JMP 07
+LOADI 01      ; 06: even, answer is 1
+STORE 13      ; 07
+WRITE 13
+HALT`,
+
+  "Exercise 2: sum of 10 numbers": `LOADI 00
+STORE 20      ; sum = 0
+STORE 21      ; count = 0
+READ 22       ; 03: loop starts here
+LOADM 20
+ADDM 22
+STORE 20      ; sum = sum + number
+LOADM 21
+ADDI 01
+STORE 21      ; count = count + 1
+SUBI 10       ; count - 10
+JN 03         ; fewer than 10 read? go again
+WRITE 20
+HALT`,
+
+  "Exercise 3: largest of 10 numbers": `READ 20       ; first number
+LOADM 20
+STORE 21      ; largest = first number
+LOADI 01
+STORE 22      ; count = 1
+READ 20       ; 05: loop starts here
+LOADM 21
+SUBM 20       ; largest - number
+JN 10         ; negative means the new number is bigger
+JMP 12
+LOADM 20      ; 10
+STORE 21      ; largest = number
+LOADM 22      ; 12
+ADDI 01
+STORE 22
+SUBI 10
+JN 05
+WRITE 21
 HALT`
 };
 
@@ -129,7 +198,6 @@ function fitsInWord(n) {
   return n >= -9999 && n <= 9999;
 }
 
-// Wait for some milliseconds (used by Run to slow down)
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // =====================================================
@@ -147,13 +215,13 @@ function beep(freq, seconds = 0.07, type = "square") {
     const gain = audioCtx.createGain();
     osc.type = type;
     osc.frequency.value = freq;
-    gain.gain.value = 0.05;            // keep it quiet
+    gain.gain.value = 0.05;
     osc.connect(gain);
     gain.connect(audioCtx.destination);
     osc.start();
     osc.stop(audioCtx.currentTime + seconds);
   } catch (e) {
-    // If sound fails, just stay silent
+    // If sound fails, stay silent
   }
 }
 
@@ -177,11 +245,10 @@ function initTheme() {
 // =====================================================
 function flash(el) {
   el.classList.remove("flash");
-  void el.offsetWidth;                 // forces the browser to restart the animation
+  void el.offsetWidth;
   el.classList.add("flash");
 }
 
-// A little number chip flies from one element to another
 function flyChip(fromEl, toEl, text) {
   if (animMs < 30) return;
   const a = fromEl.getBoundingClientRect();
@@ -218,7 +285,6 @@ function buildMemoryGrid() {
     cell.innerHTML = `<span class="addr">${formatAddr(i)}</span>
                       <span class="val">+0000</span>`;
 
-    // Clicking a box adds or removes a breakpoint
     cell.addEventListener("click", () => {
       if (breakpoints.has(i)) breakpoints.delete(i);
       else breakpoints.add(i);
@@ -246,12 +312,12 @@ function renderWatch() {
   }
 }
 
-// One register line: label on the left, value on the right
+// One register line for the dump: label left, value right
 function dumpLine(label, value) {
   return (label + ":").padEnd(22) + String(value).padStart(5) + "\n";
 }
 
-// Build the whole dump as text, like the professor's sample
+// The whole dump as text, like the professor's sample
 function buildDump() {
   const op  = Math.floor(Math.abs(instrRegister) / 100);
   const opr = Math.abs(instrRegister) % 100;
@@ -318,8 +384,8 @@ function translateLine(text) {
   }
 
   const parts = text.split(/\s+/);
-    let word = parts[0].toUpperCase();
-  if (word in ALIASES) word = ALIASES[word];   // LOAD becomes LOADM
+  let word = parts[0].toUpperCase();
+  if (word in ALIASES) word = ALIASES[word];     // LOAD becomes LOADM
 
   if (!(word in OPCODES)) {
     return { error: '"' + parts[0] + '" is not an instruction word.' };
@@ -328,7 +394,7 @@ function translateLine(text) {
   let operandText = parts[1];
   if (operandText === undefined) {
     if (word === "HALT") operandText = "0";
-    else return { error: word + " needs a box number, like " + word + " 07." };
+    else return { error: word + " needs a number, like " + word + " 07." };
   }
 
   if (parts.length > 2) {
@@ -359,7 +425,7 @@ function loadProgram() {
   const lines = programBox.value.split("\n");
   let address = 0;
 
-    for (let i = 0; i < lines.length; i++) {
+  for (let i = 0; i < lines.length; i++) {
     const line = lines[i].split(";")[0].trim();
     if (line === "") continue;
 
@@ -367,8 +433,8 @@ function loadProgram() {
     let text = line;
     const parts = line.split(/\s+/);
     if (parts.length >= 2 && /^\d{1,2}$/.test(parts[0])) {
-      address = parseInt(parts[0], 10);     // use that address
-      text = parts.slice(1).join(" ");      // the rest is the instruction
+      address = parseInt(parts[0], 10);
+      text = parts.slice(1).join(" ");
     }
 
     if (address > 99) {
@@ -394,7 +460,7 @@ function loadProgram() {
 // =====================================================
 function snapshot() {
   return {
-    memory: memory.slice(),          // slice() makes a COPY of the list
+    memory: memory.slice(),
     accumulator, counter, instrRegister, outputText, stepCount,
     explain: explainerEl.textContent,
     watchLog: watchLog.slice(),
@@ -426,7 +492,7 @@ function step() {
   if (!loaded && !loadProgram()) return false;
   if (halted) return false;
 
-  undoStack.push(snapshot());          // save the "before" picture
+  undoStack.push(snapshot());
 
   // FETCH
   instrRegister = memory[counter];
@@ -444,7 +510,7 @@ function step() {
   const accBox = accEl.parentElement;
   let jumped = false;
   let explain = "";
-  let anim = null;                     // which animation to play
+  let anim = null;
 
   explainerEl.classList.remove("error");
 
@@ -474,7 +540,7 @@ function step() {
       anim = { from: cells[operand], to: outputEl, text: formatWord(memory[operand]) };
       break;
 
-    case 20:    // LOAD
+    case 20:    // LOADM
       accumulator = memory[operand];
       explain = "Copied box " + box + " into the accumulator. The accumulator is now " +
                 formatWord(accumulator) + ".";
@@ -486,17 +552,17 @@ function step() {
       explain = "Copied the accumulator (" + formatWord(accumulator) + ") into box " + box + ".";
       anim = { from: accBox, to: cells[operand], text: formatWord(accumulator) };
       break;
-    
+
     case 22:    // LOADI
       accumulator = operand;
       explain = "Put the number " + operand + " straight into the accumulator. It is now " +
                 formatWord(accumulator) + ".";
       break;
 
-        case 30: case 31: case 32: case 33: case 34:     // the M versions (value from a box)
+    case 30: case 31: case 32: case 33: case 34:     // the M versions (value from a box)
     case 35: case 36: case 37: case 38: case 39: {   // the I versions (value is the operand)
       const isImmediate = opcode >= 35;
-      const kind  = isImmediate ? opcode - 5 : opcode;     // 35 becomes 30, 36 becomes 31...
+      const kind  = isImmediate ? opcode - 5 : opcode;    // 35 becomes 30, 36 becomes 31...
       const left  = accumulator;
       const right = isImmediate ? operand : memory[operand];
       const source = isImmediate ? "the number " + right
@@ -525,13 +591,13 @@ function step() {
       break;
     }
 
-    case 40:    // BRANCH
+    case 40:    // JMP
       counter = operand;
       jumped = true;
       explain = "Jumped to instruction " + box + ".";
       break;
 
-    case 41:    // BRANCHNEG
+    case 41:    // JN
       if (accumulator < 0) {
         counter = operand;
         jumped = true;
@@ -541,7 +607,7 @@ function step() {
       }
       break;
 
-    case 42:    // BRANCHZERO
+    case 42:    // JZ
       if (accumulator === 0) {
         counter = operand;
         jumped = true;
@@ -563,7 +629,7 @@ function step() {
                   "Valid codes are 10, 11, 20-22, 30-39, and 40-43. Did your program forget HALT?");
   }
 
-  // Move to the next instruction (unless we jumped or stopped)
+  // Move to the next instruction (unless we jumped)
   if (!jumped) counter++;
   stepCount++;
 
@@ -596,11 +662,11 @@ function stopRun() {
 }
 
 async function run() {
-  if (running) {              // clicking Run again acts as Pause
+  if (running) {
     stopRun();
     return;
   }
-  if (halted) reset();        // finished before? start over
+  if (halted) reset();
 
   running = true;
   runBtn.textContent = "Pause";
@@ -615,7 +681,6 @@ async function run() {
   let first = true;
 
   while (myToken === runToken) {
-    // Pause at breakpoints (but not on the very first instruction we start from)
     if (!first && loaded && !halted && breakpoints.has(counter)) {
       explainerEl.textContent = "Paused at breakpoint " + formatAddr(counter) +
                                 ". Press Run to continue, or Step to go one at a time.";
@@ -628,7 +693,7 @@ async function run() {
 
     count++;
     if (count >= MAX_STEPS) {
-      fail("Too many steps.", "Your program may loop forever. Check that a BRANCH can eventually stop.");
+      fail("Too many steps.", "Your program may loop forever. Check that a jump can eventually stop.");
       break;
     }
     await sleep(delay());
@@ -666,7 +731,7 @@ function reset() {
 }
 
 // =====================================================
-// 16. SAVE, LOAD, SHARE
+// 16. SAVE, LOAD, SHARE, FILES
 // =====================================================
 function readSaved() {
   try {
@@ -712,7 +777,6 @@ function refreshList() {
   }
 }
 
-// Split "saved:My program" into kind = "saved", name = "My program"
 function parseChoice() {
   const value = listEl.value;
   const cut = value.indexOf(":");
@@ -765,7 +829,6 @@ async function shareLink() {
   }
 }
 
-// If the page was opened from a share link, fill the editor
 function loadFromLink() {
   if (location.hash.startsWith("#p=")) {
     try {
@@ -774,6 +837,30 @@ function loadFromLink() {
       // bad link, ignore it
     }
   }
+}
+
+// Open a .sml file from the computer into the editor
+function openFile() {
+  const file = fileInput.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    programBox.value = reader.result;
+    reset();
+    explainerEl.textContent = 'Opened "' + file.name + '". Press Run or Step.';
+  };
+  reader.readAsText(file);
+  fileInput.value = "";
+}
+
+// Save the editor text as a .sml file
+function downloadFile() {
+  const blob = new Blob([programBox.value], { type: "text/plain" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "program.sml";
+  link.click();
+  URL.revokeObjectURL(link.href);
 }
 
 // =====================================================
@@ -788,6 +875,10 @@ $("btn-load").addEventListener("click", loadChoice);
 $("btn-save").addEventListener("click", saveProgram);
 $("btn-delete").addEventListener("click", deleteProgram);
 $("btn-share").addEventListener("click", shareLink);
+
+$("btn-open").addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", openFile);
+$("btn-download").addEventListener("click", downloadFile);
 
 $("btn-clear-bp").addEventListener("click", () => { breakpoints.clear(); updateScreen(); });
 
@@ -804,7 +895,6 @@ watchInput.addEventListener("input", () => {
   updateScreen();
 });
 
-// Editing the program starts fresh
 programBox.addEventListener("input", reset);
 
 // =====================================================

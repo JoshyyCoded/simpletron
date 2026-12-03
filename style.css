@@ -235,9 +235,20 @@ summary { cursor: pointer; }
   #memory { grid-template-columns: repeat(5, 1fr); }
 }
 
+/* ---------- MEMORY DUMP ---------- */
 #dump {
-  white-space: pre;       /* keep the columns lined up */
-  overflow-x: auto;       /* scroll sideways on phones */
+  white-space: pre;
+  overflow-x: auto;
   font-family: "Consolas", "Courier New", monospace;
   font-size: 0.8rem;
+  min-height: 0;
+}
+
+/* ---------- SCRIPT ERROR BAR ---------- */
+.errorbar {
+  background: var(--danger);
+  color: #fff;
+  padding: 10px 16px;
+  text-align: center;
+  font-weight: bold;
 }
