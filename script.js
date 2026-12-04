@@ -871,9 +871,6 @@ $("btn-back").addEventListener("click", stepBack);
 $("btn-reset").addEventListener("click", reset);
 
 $("btn-load").addEventListener("click", loadChoice);
-$("btn-save").addEventListener("click", saveProgram);
-$("btn-delete").addEventListener("click", deleteProgram);
-$("btn-share").addEventListener("click", shareLink);
 
 $("btn-open").addEventListener("click", () => fileInput.click());
 fileInput.addEventListener("change", openFile);
