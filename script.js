@@ -61,7 +61,7 @@ const MAX_STEPS = 5000;
 const NUMBER_PATTERN = /^[+-]?\d{1,4}$/;
 const cells = [];
 
-// The professor's official instructions
+
 const OPCODES = {
   READ: 10,   WRITE: 11,
   LOADM: 20,  STORE: 21,  LOADI: 22,
@@ -87,7 +87,7 @@ for (const word in OPCODES) {
 // 3. EXAMPLE PROGRAMS
 // =====================================================
 const SAMPLES = {
-  "Professor sample 1 (add two numbers)": `00 1007 ; Read A
+  "(add two numbers)": `00 1007 ; Read A
 01 1008 ; Read B
 02 2007 ; LoadM A
 03 3008 ; AddM B
