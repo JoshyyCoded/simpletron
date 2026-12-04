@@ -87,7 +87,7 @@ for (const word in OPCODES) {
 // 3. EXAMPLE PROGRAMS
 // =====================================================
 const SAMPLES = {
-  "(add two numbers)": `00 1007 ; Read A
+  "Add two numbers (address style)": `00 1007 ; Read A
 01 1008 ; Read B
 02 2007 ; LoadM A
 03 3008 ; AddM B
@@ -98,7 +98,7 @@ const SAMPLES = {
 08 0000 ; B
 09 0000 ; C`,
 
-  "Add two numbers (mixed style)": `READ 07      ; assembly words
+  "Add two numbers (words and numbers)": `READ 07      ; assembly words
 READ 08
 +2007         ; machine code
 +3008
@@ -135,7 +135,7 @@ STORE 09
 WRITE 09
 HALT`,
 
-  "Exercise 1: even or odd": `READ 12       ; read the number
+  "	Even or odd": `READ 12       ; read the number
 LOADM 12
 MODI 02       ; remainder after dividing by 2
 JZ 06         ; remainder 0 means even
@@ -146,7 +146,7 @@ STORE 13      ; 07
 WRITE 13
 HALT`,
 
-  "Exercise 2: sum of 10 numbers": `LOADI 00
+  "Sum of 10 numbers": `LOADI 00
 STORE 20      ; sum = 0
 STORE 21      ; count = 0
 READ 22       ; 03: loop starts here
@@ -161,7 +161,7 @@ JN 03         ; fewer than 10 read? go again
 WRITE 20
 HALT`,
 
-  "Exercise 3: largest of 10 numbers": `READ 20       ; first number
+  "Largest of 10 numbers": `READ 20       ; first number
 LOADM 20
 STORE 21      ; largest = first number
 LOADI 01
@@ -317,7 +317,6 @@ function dumpLine(label, value) {
   return (label + ":").padEnd(22) + String(value).padStart(5) + "\n";
 }
 
-// The whole dump as text, like the professor's sample
 function buildDump() {
   const op  = Math.floor(Math.abs(instrRegister) / 100);
   const opr = Math.abs(instrRegister) % 100;
