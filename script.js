@@ -1,6 +1,3 @@
-// =====================================================
-// 0. SHOW SCRIPT ERRORS ON THE PAGE (so nothing fails silently)
-// =====================================================
 window.addEventListener("error", (e) => {
   const bar = document.createElement("div");
   bar.className = "errorbar";
@@ -8,10 +5,6 @@ window.addEventListener("error", (e) => {
     "). Press Ctrl+Shift+R. Make sure index.html, style.css and script.js are all the newest versions.";
   document.body.prepend(bar);
 });
-
-// =====================================================
-// 1. FIND THINGS ON THE PAGE
-// =====================================================
 const $ = (id) => document.getElementById(id);
 
 const memoryDiv   = $("memory");
@@ -36,9 +29,6 @@ const watchBars   = $("watch-bars");
 const dumpEl      = $("dump");
 const fileInput   = $("file-input");
 
-// =====================================================
-// 2. THE COMPUTER'S PARTS (its "state")
-// =====================================================
 let memory = new Array(100).fill(0);
 let accumulator = 0;
 let counter = 0;
@@ -70,22 +60,17 @@ const OPCODES = {
   JMP: 40,    JN: 41,     JZ: 42,    HALT: 43
 };
 
-// Older names still work: they point to the official ones
 const ALIASES = {
   LOAD: "LOADM",  ADD: "ADDM",  SUBTRACT: "SUBM",
   DIVIDE: "DIVM", MULTIPLY: "MULM",
   BRANCH: "JMP",  BRANCHNEG: "JN",  BRANCHZERO: "JZ"
 };
 
-// Reverse dictionary: 10 -> "READ"
 const NAMES = {};
 for (const word in OPCODES) {
   NAMES[OPCODES[word]] = word;
 }
 
-// =====================================================
-// 3. EXAMPLE PROGRAMS
-// =====================================================
 const SAMPLES = {
   "Add two numbers (address style)": `00 1007 ; Read A
 01 1008 ; Read B
@@ -182,9 +167,6 @@ WRITE 21
 HALT`
 };
 
-// =====================================================
-// 4. SMALL HELPERS
-// =====================================================
 function formatWord(n) {
   const sign = n < 0 ? "-" : "+";
   return sign + String(Math.abs(n)).padStart(4, "0");
@@ -225,9 +207,6 @@ function beep(freq, seconds = 0.07, type = "square") {
   }
 }
 
-// =====================================================
-// 6. THEME (dark / light)
-// =====================================================
 function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
   themeBtn.textContent = theme === "light" ? "Switch to chalkboard mode" : "Switch to paper mode";
@@ -240,9 +219,6 @@ function initTheme() {
   applyTheme(theme);
 }
 
-// =====================================================
-// 7. ANIMATIONS
-// =====================================================
 function flash(el) {
   el.classList.remove("flash");
   void el.offsetWidth;
@@ -274,9 +250,6 @@ function playAnim(anim) {
   setTimeout(() => flash(anim.to), anim.from ? animMs : 0);
 }
 
-// =====================================================
-// 8. BUILD THE MEMORY GRID
-// =====================================================
 function buildMemoryGrid() {
   for (let i = 0; i < 100; i++) {
     const cell = document.createElement("div");
@@ -296,9 +269,6 @@ function buildMemoryGrid() {
   }
 }
 
-// =====================================================
-// 9. REDRAW THE SCREEN
-// =====================================================
 function renderWatch() {
   watchChain.textContent = "Box " + formatAddr(watchAddr) + ":  " +
                            watchLog.map(formatWord).join("  →  ");
@@ -312,7 +282,7 @@ function renderWatch() {
   }
 }
 
-// One register line for the dump: label left, value right
+// One register line for the dump ni sya
 function dumpLine(label, value) {
   return (label + ":").padEnd(22) + String(value).padStart(5) + "\n";
 }
@@ -361,9 +331,6 @@ function updateScreen() {
   renderWatch();
 }
 
-// =====================================================
-// 10. ERRORS (with a helpful tip)
-// =====================================================
 function fail(message, hint = "") {
   halted = true;
   explainerEl.classList.add("error");
@@ -374,9 +341,6 @@ function fail(message, hint = "") {
   return false;
 }
 
-// =====================================================
-// 11. THE TRANSLATOR (words or numbers -> numbers)
-// =====================================================
 function translateLine(text) {
   if (NUMBER_PATTERN.test(text)) {
     return { value: parseInt(text, 10) };
@@ -384,7 +348,7 @@ function translateLine(text) {
 
   const parts = text.split(/\s+/);
   let word = parts[0].toUpperCase();
-  if (word in ALIASES) word = ALIASES[word];     // LOAD becomes LOADM
+  if (word in ALIASES) word = ALIASES[word]; 
 
   if (!(word in OPCODES)) {
     return { error: '"' + parts[0] + '" is not an instruction word.' };
@@ -407,9 +371,6 @@ function translateLine(text) {
   return { value: OPCODES[word] * 100 + parseInt(operandText, 10) };
 }
 
-// =====================================================
-// 12. LOAD THE PROGRAM INTO MEMORY
-// =====================================================
 function loadProgram() {
   memory.fill(0);
   accumulator = 0;
@@ -427,8 +388,6 @@ function loadProgram() {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].split(";")[0].trim();
     if (line === "") continue;
-
-    // Does the line start with an address column, like "03  3008"?
     let text = line;
     const parts = line.split(/\s+/);
     if (parts.length >= 2 && /^\d{1,2}$/.test(parts[0])) {
@@ -453,10 +412,6 @@ function loadProgram() {
   loaded = true;
   return true;
 }
-
-// =====================================================
-// 13. SNAPSHOTS (the time machine behind Step Back)
-// =====================================================
 function snapshot() {
   return {
     memory: memory.slice(),
@@ -483,20 +438,14 @@ function restore(s) {
   explainerEl.textContent = s.explain;
   updateScreen();
 }
-
-// =====================================================
-// 14. RUN ONE INSTRUCTION
-// =====================================================
 function step() {
   if (!loaded && !loadProgram()) return false;
   if (halted) return false;
 
   undoStack.push(snapshot());
 
-  // FETCH
   instrRegister = memory[counter];
 
-  // DECODE
   const opcode  = Math.floor(Math.abs(instrRegister) / 100);
   const operand = Math.abs(instrRegister) % 100;
   const shown   = formatWord(instrRegister);
@@ -513,7 +462,6 @@ function step() {
 
   explainerEl.classList.remove("error");
 
-  // EXECUTE
   switch (opcode) {
 
     case 10: {  // READ
@@ -651,9 +599,6 @@ function step() {
   return !halted;
 }
 
-// =====================================================
-// 15. RUN, PAUSE, STEP BACK, RESET
-// =====================================================
 function stopRun() {
   runToken++;
   running = false;
@@ -728,10 +673,6 @@ function reset() {
   explainerEl.textContent = "Press Step to run the first instruction.";
   updateScreen();
 }
-
-// =====================================================
-// 16. SAVE, LOAD, SHARE, FILES
-// =====================================================
 function readSaved() {
   try {
     return JSON.parse(localStorage.getItem("simpletron-programs")) || {};
@@ -851,8 +792,6 @@ function openFile() {
   reader.readAsText(file);
   fileInput.value = "";
 }
-
-// Save the editor text as a .sml file
 function downloadFile() {
   const blob = new Blob([programBox.value], { type: "text/plain" });
   const link = document.createElement("a");
@@ -862,9 +801,6 @@ function downloadFile() {
   URL.revokeObjectURL(link.href);
 }
 
-// =====================================================
-// 17. CONNECT THE BUTTONS
-// =====================================================
 runBtn.addEventListener("click", run);
 $("btn-step").addEventListener("click", () => { stopRun(); animMs = 500; step(); });
 $("btn-back").addEventListener("click", stepBack);
@@ -892,10 +828,6 @@ watchInput.addEventListener("input", () => {
 });
 
 programBox.addEventListener("input", reset);
-
-// =====================================================
-// 18. START UP
-// =====================================================
 initTheme();
 buildMemoryGrid();
 refreshList();
